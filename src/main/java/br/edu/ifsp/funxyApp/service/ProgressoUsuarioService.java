@@ -1,5 +1,7 @@
 package br.edu.ifsp.funxyApp.service;
 
+
+/* DTOS */
 import br.edu.ifsp.funxyApp.dto.atividade.SalvarProgressoLeituraRequestDto;
 import br.edu.ifsp.funxyApp.dto.atividade.SalvarProgressoPraticaRequestDto;
 import br.edu.ifsp.funxyApp.dto.trilha.TrilhaProgressoDto;
@@ -8,22 +10,30 @@ import br.edu.ifsp.funxyApp.dto.trilha.TrilhaProgressoDto.Leitura;
 import br.edu.ifsp.funxyApp.dto.trilha.TrilhaProgressoDto.Pratica;
 import br.edu.ifsp.funxyApp.dto.trilha.TrilhaProgressoDto.ProgressoEspecifico;
 import br.edu.ifsp.funxyApp.dto.trilha.TrilhaProgressoDto.Tentativa;
+
+
+/* MODELS, REPOSITORIES E SERVICES */
 import br.edu.ifsp.funxyApp.model.*;
 import br.edu.ifsp.funxyApp.repository.AtividadesRepository;
 import br.edu.ifsp.funxyApp.repository.ProgressoLeituraRepository;
 import br.edu.ifsp.funxyApp.repository.ProgressoPraticaRepository;
 import br.edu.ifsp.funxyApp.repository.UsuarioRepository;
+
+/* TRATAMENTO DE DTOS, UTILS E ANNOTATIONS  */
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
-import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.*;
+
+
 
 @Service
 public class ProgressoUsuarioService {
@@ -48,12 +58,14 @@ public class ProgressoUsuarioService {
         this.objectMapper = objectMapper;
     }
 
+
     @Transactional(readOnly = true)
     public List<TrilhaProgressoDto> buscarTrilhas(Long usuarioId) {
-        Map<Long, Map<Long, List<Tentativa>>> porTrilha = new TreeMap<>();
+        Map<Long, Map<Long, List<Tentativa>>> porTrilha = new TreeMap<>(); /* Tree map para garantir que os resultados serão ordenados pelo id deles*/
         Map<Long, String> tiposPorAtividade = new HashMap<>();
+
         for (ProgressoLeitura progresso : leituras.findByUsuario_Id(usuarioId)) {
-            tiposPorAtividade.put(progresso.getAtividade().getId(), "leitura");
+            tiposPorAtividade.put(progresso.getAtividade().getId(), "leitura");  // monta a tentativa com os dados do progresso e a página atual
             Tentativa tentativa = montarTentativa(
                     progresso,
                     new Leitura(progresso.getPaginaAtual())
@@ -68,24 +80,27 @@ public class ProgressoUsuarioService {
             adicionarTentativa(porTrilha, progresso.getAtividade(), tentativa);
         }
 
+        // Define a ordem das tentativas dentro de cada atividade
+
         Comparator<Tentativa> porStatusEConclusao = Comparator
-                .comparing(Tentativa::status)
+                .comparing(Tentativa::status) // primeiro por status
                 .thenComparing(
-                        Tentativa::concluidaEm,
-                        Comparator.nullsLast(Comparator.reverseOrder())
+                        Tentativa::concluidaEm, // depois por data de conclusao
+                        Comparator.nullsLast(Comparator.reverseOrder()) // tentativas sem data de conclusão fica no fim
                 )
-                .thenComparing(Tentativa::progressoId, Comparator.reverseOrder());
+                .thenComparing(Tentativa::progressoId, Comparator.reverseOrder());// Se os dois empatarem, criterio é por id
 
         List<TrilhaProgressoDto> resultado = new ArrayList<>();
 
+        //  para cada ID de trilha recebe o mapa de atividades daquela trilha
         porTrilha.forEach((trilhaId, porAtividade) -> {
             List<AtividadeProgresso> fases = new ArrayList<>();
 
-            porAtividade.forEach((atividadeId,tentativas) -> {
+            porAtividade.forEach((atividadeId, tentativas) -> {
                 tentativas.sort(porStatusEConclusao);
                 // Busca o tipo usando o ID da atividade.
                 String tipo = tiposPorAtividade.get(atividadeId);
-                fases.add(new AtividadeProgresso(atividadeId, tipo,tentativas));
+                fases.add(new AtividadeProgresso(atividadeId, tipo, tentativas));
             });
 
             resultado.add(new TrilhaProgressoDto(trilhaId, fases));
@@ -100,13 +115,12 @@ public class ProgressoUsuarioService {
             Long atividadeId,
             SalvarProgressoPraticaRequestDto request
     ) {
-        System.out.println("TENTANDO SALVAR PROGRESSO PRATICA");
         Usuario usuario = usuarios.buscarParaSalvarProgresso(usuarioId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Usuário não encontrado."
                 ));
 
-        System.out.println("USUÁRIO ENCONTRADO");
+        // usa o UUID pra saber se é uma tentativa nova ou se já foi salva antes
         Optional<ProgressoPratica> existente =
                 praticas.findByUsuario_IdAndTentativaUuid(
                         usuarioId, request.tentativaUuid()
@@ -115,27 +129,24 @@ public class ProgressoUsuarioService {
         ProgressoPratica progresso;
 
         if (existente.isPresent()) {
-            System.out.println("TENTATIVA EM ANDAMENTO EXISTENTE");
             progresso = existente.get();
 
+            // cada tentativa pertence a uma atividade só
             if (!atividadeId.equals(progresso.getAtividade().getId())) {
-                System.out.println("Essa tentativa pertence a outra atividade");
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT, "Essa tentativa pertence a outra atividade."
                 );
             }
 
             if (progresso.getDatetimeConclusao() != null) {
-                // O banco já salvou a conclusão. Devolve o mesmo progressoId.
-                System.out.println("O banco já salvou a conclusão. Devolve o mesmo progressoId.");
+                // se a conclusão já foi salva, devolve a mesma tentativa
                 return montarTentativaPratica(progresso);
             }
         } else {
             AtividadePratica pratica = buscarAtividadePratica(atividadeId);
             validarSalvamentoPratica(usuarioId, pratica);
 
-            // A validação da trilha procura OUTRA atividade aberta.
-            // Aqui verificamos se ESTA atividade já tem uma jogada em andamento.
+            // se essa prática já tem uma tentativa aberta, tem que retomar ela
             if (praticas.findByUsuario_IdAndAtividade_IdAndDatetimeConclusaoIsNull(
                     usuarioId, atividadeId
             ).isPresent()) {
@@ -151,14 +162,16 @@ public class ProgressoUsuarioService {
 
         aplicarEstado(progresso, request);
 
+        // status true conclui a tentativa, false só salva o estado atual
         if (request.status()) {
             progresso.concluir();
         }
 
         ProgressoPratica save = praticas.save(progresso);
-        System.out.println("Deu certo");
+
         return montarTentativaPratica(save);
     }
+
     private AtividadePratica buscarAtividadePratica(Long atividadeId) {
         Atividades atividade = atividades.findById(atividadeId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -174,7 +187,6 @@ public class ProgressoUsuarioService {
         return pratica;
     }
 
-
     private void validarSalvamentoPratica(
             Long usuarioId,
             AtividadePratica pratica
@@ -185,15 +197,14 @@ public class ProgressoUsuarioService {
         Optional<Integer> anterior =
                 atividades.buscarNumeroPraticaAnterior(trilhaId, numeroAtual);
 
-        // A primeira prática da trilha não exige conclusão anterior.
+        // Aaprimeira prática da trilha não exige conclusão anterior
         if (anterior.isEmpty()) {
             return;
         }
 
         int numeroAnterior = anterior.get();
 
-        // Basta existir uma tentativa concluída na prática anterior.
-        // Uma nova tentativa aberta nessa prática não bloqueia o avanço.
+        // checa se voce concluiu a pratica anterior pra realizar a atual
         if (!praticas.concluiuPratica(usuarioId, trilhaId, numeroAnterior)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -207,6 +218,7 @@ public class ProgressoUsuarioService {
             ProgressoPratica progresso,
             SalvarProgressoPraticaRequestDto request
     ) {
+        // as listas são salvas como texto JSON no banco
         progresso.atualizarEstado(
                 request.listaFuncoes().toString(),
                 request.listaDominios().toString(),
@@ -215,6 +227,7 @@ public class ProgressoUsuarioService {
     }
 
     private Tentativa montarTentativaPratica(ProgressoPratica progresso) {
+        // converte as listas salvas como texto de volta pra arrays JSON no DTO
         Pratica dadosPratica = new Pratica(
                 lerLista(progresso.getListaFuncoes()),
                 lerLista(progresso.getListaDominios()),
@@ -243,7 +256,7 @@ public class ProgressoUsuarioService {
 
         return new Tentativa(
                 progresso.getId(),
-                concluidaEm != null,
+                concluidaEm != null, // se tem data de conclusão, o status fica true
                 concluidaEm,
                 progressoEspecifico
         );
@@ -254,12 +267,12 @@ public class ProgressoUsuarioService {
             Atividades atividade,
             Tentativa tentativa
     ) {
+        // cria o mapa da trilha e a lista da atividade só se ainda não existirem
         porTrilha
                 .computeIfAbsent(atividade.getIdTrilha(), id -> new TreeMap<>())
                 .computeIfAbsent(atividade.getId(), id -> new ArrayList<>())
                 .add(tentativa);
     }
-
 
     @Transactional
     public TrilhaProgressoDto.Tentativa salvarLeitura(
@@ -286,7 +299,7 @@ public class ProgressoUsuarioService {
             );
         }
 
-        // Atualiza uma tentativa aberta ou cria uma nova.
+        // na leitura pega a tentativa aberta com maior ID ou cria uma nova
         ProgressoLeitura progresso = leituras
                 .findFirstByUsuario_IdAndAtividade_IdAndDatetimeConclusaoIsNullOrderByIdDesc(
                         usuarioId,
@@ -296,7 +309,7 @@ public class ProgressoUsuarioService {
 
         progresso.setPaginaAtual(request.paginaAtual());
 
-        // O próprio model preenche a data e marca o status como true.
+        // o próprio model preenche a data e marca o status como true
         if (Boolean.TRUE.equals(request.status())) {
             progresso.concluir();
         }

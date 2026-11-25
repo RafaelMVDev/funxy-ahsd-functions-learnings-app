@@ -1,12 +1,18 @@
 package br.edu.ifsp.funxyApp.service;
 
-import br.edu.ifsp.funxyApp.dto.auth.*;
+/* DTOS */
+import br.edu.ifsp.funxyApp.dto.auth.*; // * Dtos de resposta e requests
 
+/* REPOSITORIES, MODELS E SERVICES */
 import br.edu.ifsp.funxyApp.model.Sessao;
 import br.edu.ifsp.funxyApp.model.Usuario;
 import br.edu.ifsp.funxyApp.repository.SessaoRepository;
 import br.edu.ifsp.funxyApp.repository.UsuarioRepository;
 import br.edu.ifsp.funxyApp.security.TokenService;
+
+
+/* TRATAMENTO DE REQUISIÇÕES, UTILS E ANNOTATIONS  */
+
 import com.auth0.jwt.exceptions.JWTVerificationException;
 import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
@@ -22,6 +28,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.HexFormat;
 
+//  Cuida de toda a lógica de autenticação do usuário
 @Service
 public class AuthService {
 
@@ -30,7 +37,6 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
     private final UsuarioService usuarioService;
-
 
 
     public AuthService(
@@ -48,34 +54,30 @@ public class AuthService {
     }
 
     public LoginResponseDto login(LoginRequestDto request) {
-        System.out.println("Recebendo login no service");
-        System.out.println(request.email());
-        System.out.println(request.senha());
-        System.out.println(usuarios.findByEmail(request.email()));
-        // -- Checando se o usuário existe no bdd
+
+        //  Checando se o usuário existe no bdd
         Usuario usuario = usuarios.findByEmail(request.email())
                 .orElseThrow(() ->
                         new BadCredentialsException("E-mail ou senha inválidos")
                 );
-        System.out.println(request);
-        System.out.println("ACHOU EMAIL");
-        // -- Se existir compara a senha com a presente no banco
+
+        //  Se existir compara a senha com a presente no banco
         if (!passwordEncoder.matches(
                 request.senha(), usuario.getSenha())) {
             throw new BadCredentialsException("E-mail ou senha inválidos");
         }
-        System.out.println("SENHA NN BATEU");
+
         String refreshToken = tokenService.criarRefreshToken(usuario); // Colocar no bdd o refresh token, mas primeiro
         String acessToken = tokenService.criarAcessToken(usuario);
 
-        // Gravando sessão no banco
+        //  Gravando sessão no banco
         LocalDateTime agora = LocalDateTime.now(ZoneOffset.UTC);
 
         Sessao sessao = new Sessao();
         sessao.setUsuario(usuario);
         sessao.setTokenHash(hashToken(refreshToken));
         sessao.setCriadoEm(agora);
-        sessao.setExpiraEm(agora.plusHours(720)); // Mesmo prazo do seu refresh: 30 dias.
+        sessao.setExpiraEm(agora.plusHours(720)); // Mesmo prazo do seu refresh token: 30 dias.
         sessaoRepository.save(sessao);
 
         // Retornando dados da sessão
@@ -85,7 +87,7 @@ public class AuthService {
         return new LoginResponseDto(acessToken,refreshToken,usuarioDados);
     }
 
-    // Registro
+    //  Registro
     public  RegistroResponseDto registro(RegistroRequestDto request){
         String nome = request.nome();
         String email = request.email();
@@ -99,13 +101,13 @@ public class AuthService {
             return new RegistroResponseDto(false,"Nome em uso");
         }
 
-        // Registrando o usuário no BDD
+        //  Registrando o usuário no BDD
         Usuario usuarioNovo = new Usuario();
         usuarioNovo.setNome(nome);
         usuarioNovo.setEmail(email);
-        usuarioNovo.setSenha(passwordEncoder.encode(senha));
+        usuarioNovo.setSenha(passwordEncoder.encode(senha)); // criptografa a senha com o passwordEncoder
 
-        usuarios.save(usuarioNovo); // SALVANDO NO BANCO DE DADOS
+        usuarios.save(usuarioNovo);
 
 
         return new RegistroResponseDto(true,"Conta criada!");
@@ -114,27 +116,27 @@ public class AuthService {
 
     @Transactional
     public TokensResponseDto atualizarTokens(RefreshRequestDto request) {
-        String recebido = request.refreshToken();
+        String recebido = request.refreshToken(); // recebe o refresh pra revalidação dos tokens
 
-        // 1. Verifica assinatura, validade e tipo usando SEU método existente.
+        // Verifica assinatura, validade e tipo usando SEU método existente.
         Long usuarioId;
         try {
             usuarioId = tokenService.obterIdUsuarioRefresh(recebido);
         } catch (JWTVerificationException | NumberFormatException e) {
-            throw refreshInvalido();
+            throw refreshInvalido(); // nesse caso, não foi possível obter o id du usuário pelo token
         }
 
-        // 2. Confere se esse ainda é o refresh atual da sessão.
+        //  Confere se esse ainda é o refresh atual da sessão.
         Sessao sessao = sessaoRepository.findByTokenHash(hashToken(recebido))
                 .orElseThrow(this::refreshInvalido);
 
         if (sessao.getRevogadoEm() != null
                 || !sessao.getExpiraEm().isAfter(LocalDateTime.now(ZoneOffset.UTC))
                 || !usuarioId.equals(sessao.getUsuario().getId())) {
-            throw refreshInvalido();
+            throw refreshInvalido(); // se a sessão ja estiver revogada, ou já estiver expirada, ou os ids passados não coincidem, é inválido
         }
 
-        // 3. Gera o novo par e substitui o hash antigo no banco.
+        //  Gera o novo par e substitui o hash antigo no banco.
         Usuario usuario = sessao.getUsuario();
         String novoRefresh = tokenService.criarRefreshToken(usuario);
         String novoAccess = tokenService.criarAcessToken(usuario);
@@ -150,13 +152,13 @@ public class AuthService {
                 HttpStatus.UNAUTHORIZED, "Refresh token inválido ou expirado."
         );
     }
-
+    /* Gera um hash do Token passado como argumento para salvar no banco */
     private String hashToken(String token) {
         try {
-            byte[] hash = MessageDigest.getInstance("SHA-256")
-                    .digest(token.getBytes(StandardCharsets.UTF_8));
+            byte[] hash = MessageDigest.getInstance("SHA-256") // calcula o resultado do hash em bytes
+                    .digest(token.getBytes(StandardCharsets.UTF_8)); // passa  o hash pra bytes
 
-            return HexFormat.of().formatHex(hash);
+            return HexFormat.of().formatHex(hash); // transforma em uma string hexadecimal de 64 caracteres
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 indisponível.", e);
         }

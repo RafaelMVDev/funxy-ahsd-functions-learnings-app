@@ -9,7 +9,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
@@ -29,7 +28,7 @@ public class JwtFiltroAutenticacao extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
 
-        String authorization = request.getHeader("Authorization");
+        String authorization = request.getHeader("Authorization"); // checa se o header da requisção tem esse campo
 
         if (authorization == null || !authorization.startsWith("Bearer ")) {
             // A configuração de segurança decide se a rota aceita acesso anônimo.
@@ -37,7 +36,7 @@ public class JwtFiltroAutenticacao extends OncePerRequestFilter {
             return;
         }
 
-        String token = authorization.substring("Bearer ".length());
+        String token = authorization.substring("Bearer ".length()); // pega só o jwt
 
         try {
             Long usuarioId = tokenService.obterIdUsuarioAcess(token);
@@ -48,14 +47,15 @@ public class JwtFiltroAutenticacao extends OncePerRequestFilter {
 
             var contexto = SecurityContextHolder.createEmptyContext();
             contexto.setAuthentication(autenticacao);
-            SecurityContextHolder.setContext(contexto);
+            SecurityContextHolder.setContext(contexto); // token é validado, então seta a autenticação para o próximo filtro (depende da configuração so spring security)
 
         } catch (JWTVerificationException | NumberFormatException e) {
+            // se o token for inválido ou o id não for numérico, limpa o contexto e encerra com 401  (UNAUTHORIZED)
             SecurityContextHolder.clearContext();
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return;
         }
-
+        // passa a requisição autenticada pro próximo filtro
         filterChain.doFilter(request, response);
     }
 }

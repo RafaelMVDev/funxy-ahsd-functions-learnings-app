@@ -1,20 +1,25 @@
 package br.edu.ifsp.funxyApp.service;
 
+/* DTOS */
 import br.edu.ifsp.funxyApp.dto.auth.UsuarioInicialResponseDto;
 import br.edu.ifsp.funxyApp.dto.trilha.TrilhaProgressoDto;
+import br.edu.ifsp.funxyApp.dto.jogo.NomeUsuarioDto;
+import br.edu.ifsp.funxyApp.dto.jogo.SalvarConfiguracaoRequestDto;
+import br.edu.ifsp.funxyApp.dto.usuario.AtualizarMoedasRequestDto;
+import br.edu.ifsp.funxyApp.dto.usuario.AtualizarXpRequestDto;
+
+/* MODELS, REPOSITORIES E SERVICES */
 import br.edu.ifsp.funxyApp.model.Usuario;
 import br.edu.ifsp.funxyApp.model.Configuracao;
 import br.edu.ifsp.funxyApp.model.UsuarioFoto;
 import br.edu.ifsp.funxyApp.repository.*;
+/* TRATAMENTO DE REQUISIÇÕES, UTILS E ANNOTATIONS  */
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import br.edu.ifsp.funxyApp.dto.jogo.NomeUsuarioDto;
-import br.edu.ifsp.funxyApp.dto.jogo.SalvarConfiguracaoRequestDto;
-import br.edu.ifsp.funxyApp.dto.usuario.AtualizarMoedasRequestDto;
-import br.edu.ifsp.funxyApp.dto.usuario.AtualizarXpRequestDto;
+
 
 import java.util.Base64;
 import java.util.List;
@@ -46,6 +51,8 @@ public class UsuarioService {
         this.progressoUsuarioService = progressoUsuarioService;
         this.fotos = fotos; /* Foto de perfil do usuário */
     }
+
+    // Sobrecarga de método permite que chamar a função tanto pelo id do usuario, ou objeto do usuario
     @Transactional(readOnly = true)
     public UsuarioInicialResponseDto carregar(Long usuarioId) {
         Usuario usuario = usuarios.findById(usuarioId)
@@ -58,9 +65,9 @@ public class UsuarioService {
     }
 
 
+    // Checar UsuarioInicialResponseDto para estrutura da resposta
     @Transactional(readOnly = true)
     public UsuarioInicialResponseDto carregar(Usuario usuario) {
-
 
         var perfil = new UsuarioInicialResponseDto.Perfil(
                 usuario.getId(),
@@ -97,6 +104,7 @@ public class UsuarioService {
                 })
                 .toList();
 
+        // ordena as conquistas por ordem de obtenção
         var desbloqueadas = conquistas.findByUsuario_IdOrderByDataDesc(usuarioId)
                 .stream()
                 .map(registro -> new UsuarioInicialResponseDto.ConquistaDesbloqueada(
@@ -104,6 +112,8 @@ public class UsuarioService {
                         registro.getData()
                 ))
                 .toList();
+
+        // retorna as trilhas do jogador
         List<TrilhaProgressoDto> trilhas =
                 progressoUsuarioService.buscarTrilhas(usuario.getId());
 
@@ -116,6 +126,7 @@ public class UsuarioService {
         );
     }
 
+    // retorna o "nome" de um enum ( string )
     private static String nomeEnum(Enum<?> valor) {
         return valor == null ? null : valor.name();
     }
@@ -153,7 +164,7 @@ public class UsuarioService {
                 ));
 
         Configuracao config = configuracoes.findByUsuario_Id(usuarioId)
-                .orElseGet(Configuracao::new);
+                .orElseGet(Configuracao::new); // Cria uma nova configuracao se não existir
 
         config.setUsuario(usuario);
         config.setTema(request.tema());
@@ -225,9 +236,10 @@ public class UsuarioService {
         );
     }
 
+    // Salva a foto do usuário no banco ( recebe em formato de bytes)
     @Transactional
     public void salvarFoto(Long usuarioId, byte[] conteudo) {
-        if (conteudo.length == 0) {
+        if (conteudo.length == 0) { // lenght 0 = sem bytes /sem foto
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "A imagem está vazia."
@@ -240,7 +252,7 @@ public class UsuarioService {
                 .orElseGet(() -> new UsuarioFoto(
                         usuario,
                         conteudo,
-                        MediaType.IMAGE_PNG_VALUE
+                        MediaType.IMAGE_PNG_VALUE // importante definir
                 ));
 
         foto.setConteudo(conteudo);
@@ -249,6 +261,7 @@ public class UsuarioService {
         fotos.save(foto);
     }
 
+    // busca a foto de perfil do usuario
     @Transactional(readOnly = true)
     public byte[] buscarFoto(Long usuarioId) {
         return fotos.findById(usuarioId)
@@ -259,6 +272,7 @@ public class UsuarioService {
                 .getConteudo();
     }
 
+    // Refatorar em futura atualização (buscar foto faz algo semelhante, mas não trata erro )
     @Transactional(readOnly = true)
     public String buscarFotoParaRanking(Long usuarioId) {
         return fotos.findById(usuarioId)
@@ -273,6 +287,7 @@ public class UsuarioService {
                 .orElse(null);
     }
 
+    // Retira o registro do bdd
     @Transactional
     public void removerFoto(Long usuarioId) {
         // O ID da foto é o próprio ID do usuário.

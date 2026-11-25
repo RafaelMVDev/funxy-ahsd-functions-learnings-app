@@ -11,13 +11,7 @@ public class AtividadePratica extends Atividades {
     @Column(name = "colisoes_malha")
     private String colisoesMalha;
 
-
-    /*@Column(name = "pontuacao_maxima")
-    private Integer pontuacaoMaxima;* colocar pontuação máxima? */
-
-    public AtividadePratica() {
-    }
-
+    public AtividadePratica() {}
 
     public Integer getMediaMovimentos() {
         return mediaMovimentos;
@@ -34,14 +28,5 @@ public class AtividadePratica extends Atividades {
     public void setColisoesMalhas(String colisoes) {
         this.colisoesMalha = colisoes;
     }
-    /*
-    public Integer getPontuacaoMaxima() {
-        return pontuacaoMaxima;
-    }
-
-    public void setPontuacaoMaxima(Integer pontuacaoMaxima) {
-        this.pontuacaoMaxima = pontuacaoMaxima;
-    }
-    */
 
 }

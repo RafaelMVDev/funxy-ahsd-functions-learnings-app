@@ -1,10 +1,15 @@
 package br.edu.ifsp.funxyApp.service;
 
+/* DTOS */
 import br.edu.ifsp.funxyApp.dto.jogo.JogoResponseDto;
 import br.edu.ifsp.funxyApp.dto.jogo.RankingJogadorDto;
 import br.edu.ifsp.funxyApp.dto.jogo.RankingJogadoresFotoDto;
+
+/* MODELS E REPOSITORIES */
 import br.edu.ifsp.funxyApp.model.*;
 import br.edu.ifsp.funxyApp.repository.*;
+
+/* TRATAMENTO DE DTOS, UTILS E ANNOTATIONS  */
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -24,7 +29,6 @@ public class JogoService {
     private final UsuarioRepository usuarios;
     private final ItensRepository itens;
     private final ObjectMapper objectMapper;
-    private final UsuarioService usuarioService;
     private final UsuarioFotoRepository fotos;
 
     public JogoService(
@@ -33,7 +37,6 @@ public class JogoService {
             UsuarioRepository usuarios,
             ItensRepository itens,
             ObjectMapper objectMapper,
-            UsuarioService usuarioService,
             UsuarioFotoRepository fotos
     ) {
         this.atividades = atividades;
@@ -41,10 +44,10 @@ public class JogoService {
         this.itens = itens;
         this.objectMapper = objectMapper;
         this.usuarios = usuarios;
-        this.usuarioService = usuarioService;
         this.fotos = fotos;
     }
 
+    // Dto de resposta padrão ao chamar a rota /GET jogos no controller
     public JogoResponseDto carregarTudo() {
         return new JogoResponseDto(
                 buscarTrilhas(),
@@ -53,21 +56,22 @@ public class JogoService {
         );
     }
 
+    // Busca as trilhas existentes no jogo e formata estrutura para retorno em JogoResponseDto.Trilha
     public List<JogoResponseDto.Trilha> buscarTrilhas() {
         Map<Long, List<JogoResponseDto.Atividade>> atividadesPorTrilha =
                 new LinkedHashMap<>();
 
         for (Atividades atividade :
-                atividades.findAllByOrderByTrilha_IdAscNumeroAtividadeAsc()) {
+                atividades.findAllByOrderByTrilha_IdAscNumeroAtividadeAsc()) { // ordena por id da trilha e numero da atividade na trilha
 
             Long trilhaId = atividade.getIdTrilha();
 
             atividadesPorTrilha
                     .computeIfAbsent(trilhaId, id -> new ArrayList<>())
-                    .add(montarAtividade(atividade));
+                    .add(montarAtividade(atividade)); // Adiciona a atividade na trilha, ou gera nova chave se não existir
         }
 
-        return atividadesPorTrilha.entrySet()
+        return atividadesPorTrilha.entrySet() // percorre chaves e valores do linkedhashmap
                 .stream()
                 .map(grupo -> new JogoResponseDto.Trilha(
                         grupo.getKey(),
@@ -76,6 +80,7 @@ public class JogoService {
                 .toList();
     }
 
+    // Buscas as conquistas do jogo
     public List<JogoResponseDto.Conquista> buscarConquistas() {
         return conquistas.findAll(Sort.by("id"))
                 .stream()
@@ -88,7 +93,7 @@ public class JogoService {
                 ))
                 .toList();
     }
-
+    //  Busca os itens do jogo
     public List<JogoResponseDto.Item> buscarItens() {
         return itens.findAll(Sort.by("id"))
                 .stream()
@@ -96,6 +101,7 @@ public class JogoService {
                 .toList();
     }
 
+    // Converte o JSON do atributo "colisoes" da entidade AtividadePratica em um JsonNode (no banco é salvo como String, por isso é necessário a conversão)
     private ArrayNode converterColisoes(String json) {
         try {
             JsonNode dados = objectMapper.readTree(json);
@@ -114,6 +120,7 @@ public class JogoService {
         }
     }
 
+    // Monta a atividade ( junta as informações de Atividade + informações de AtividadePratica ou AtividadeLeitura
     private JogoResponseDto.Atividade montarAtividade(Atividades atividade) {
         JogoResponseDto.ConteudoAtividade conteudo;
 
@@ -143,9 +150,12 @@ public class JogoService {
                 atividade.getXpBase(),
                 atividade.getMoedaBase(),
                 conteudo
-        );
+        ); // Monta o DTO de resposta, onde a parte especifica da atividade fica em conteudo ( parte que varia a depender do tipo da atividade)
     }
 
+
+    // Lógica semelhante ao montar atividade: Monta o item com as informações de Item + informações de ItemLoja ou ItemPasseBatalha
+    // (Front não utiliza essa funcionalidade pela falta de um sistema de loja e passe de batalha: backend já tá preparado caso seja implementado futuramente
     private JogoResponseDto.Item montarItem(Itens item) {
         Long valor = null;
         Long xpNecessario = null;
@@ -166,7 +176,8 @@ public class JogoService {
                 xpNecessario
         );
     }
-    @Transactional(readOnly = true)
+
+    // Retorna os 15 jogadores com maior xp
     public List<RankingJogadorDto> buscarRanking() {
         List<Usuario> jogadores = usuarios.findTop15ByOrderByXpDescIdAsc();
         List<RankingJogadorDto> ranking = new ArrayList<>();
@@ -185,7 +196,7 @@ public class JogoService {
         return ranking;
     }
 
-    @Transactional(readOnly = true)
+    // (NÃO OTIMIZADO):  retorna,em forma de bytes, as imagens de perfil dos jogadores que estão no ranking
     public List<RankingJogadoresFotoDto> obterFotosPorIdsEmLote(List<Long> ids) {
         return fotos.findAllById(ids).stream()
                 .filter(foto -> foto.getConteudo() != null && foto.getConteudo().length > 0)

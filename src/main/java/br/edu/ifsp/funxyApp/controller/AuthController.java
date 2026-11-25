@@ -32,7 +32,7 @@ public class AuthController {
     }
 
 
-    // ===== REGSITRO ======
+    // ===== REGISTRO ======
     @PostMapping("/registro")
 
     public ResponseEntity<RegistroResponseDto> registro(@Valid @RequestBody RegistroRequestDto request) {

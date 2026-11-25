@@ -1,10 +1,12 @@
 package br.edu.ifsp.funxyApp.security;
 
 import br.edu.ifsp.funxyApp.model.Usuario;
+
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.interfaces.DecodedJWT;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -53,7 +55,7 @@ public class TokenService {
                 .withIssuer(ISSUER)
                 .withSubject(usuario.getId().toString())
                 .withClaim("token_type","refresh")
-                .withJWTId(UUID.randomUUID().toString())  // Segurança: Evitar possibilidade 2 refresh tokens iguais no banco, caso usuário logue em mais de 1 dispositivo
+                .withJWTId(UUID.randomUUID().toString())  // segurança: Evitar possibilidade 2 refresh tokens iguais no banco, caso usuário logue em mais de 1 dispositivo
                 .withIssuedAt(agora)
                 .withExpiresAt(agora.plus(DURACAO_REFRESH_TOKEN))
                 .sign(algoritmo);
@@ -72,13 +74,13 @@ public class TokenService {
     }
 
     public Long obterIdUsuarioRefresh(String token) {
-        // Verifica assinatura, emissor e validade antes de ler o ID.
+        // verifica assinatura, emissor e validade antes de ler o ID
         DecodedJWT jwt = verificadorRefreshToken.verify(token);
         return Long.valueOf(jwt.getSubject());
     }
 
     public Long obterIdUsuarioAcess(String token) {
-        // Verifica assinatura, emissor e validade antes de ler o ID.
+        // verifica assinatura, emissor e validade antes de ler o ID
         DecodedJWT jwt = verificadorAcessToken.verify(token);
         return Long.valueOf(jwt.getSubject());
     }
