@@ -1,4 +1,5 @@
 # Funxy — Aprendizado Gamificado de Funções Matemáticas
+<img width="1792" height="592" alt="f43734e4-3151-44e2-bc8a-e0d5723db22d" src="https://github.com/user-attachments/assets/075e58bf-d095-4ff5-b28e-3ccee44c848c" />
 
 Aplicação educacional gamificada inspirada no Duolingo para o ensino de **funções matemáticas**, projetada com foco em estudantes com **Altas Habilidades / Superdotação (AH/SD)**. O projeto combina uma API REST em **Java com Spring Boot**, banco de dados local **H2 (em modo de compatibilidade PostgreSQL)** e um cliente interativo desenvolvido em **Godot 4 (GDScript)**.
 
